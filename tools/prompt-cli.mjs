@@ -1,0 +1,463 @@
+// Prompt CLI: type what you want changed in the extension, Claude Code edits the code,
+// every change is committed to git and logged in PROMPT-HISTORY.md, and `npm run dev` is restarted.
+// Started by prompt-cli.bat in the project folder.
+
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+// ---------------------------------------------------------------- settings
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const KEY_FILE = path.join(ROOT, 'prompt-cli.key');
+const STATE_DIR = path.join(ROOT, '.prompt-cli');
+const DEV_LOG = path.join(STATE_DIR, 'dev.log');
+const HISTORY_FILE = path.join(ROOT, 'PROMPT-HISTORY.md');
+const RULES_FILE = 'tools/prompt-cli-rules.md';
+
+/** Most one prompt may spend, in US dollars. Claude stops when it reaches this. */
+const MAX_BUDGET_USD = 3;
+/** Model alias or full name; empty = Claude Code's default. */
+const MODEL = process.env.PROMPT_CLI_MODEL || '';
+/** Files that need a full restart of `npm run dev` (and maybe `npm install`) when they change. */
+const RESTART_FILES = ['package.json', 'package-lock.json', 'wxt.config.ts', 'web-ext.config.ts', '.env', 'tsconfig.json'];
+
+const IS_WIN = process.platform === 'win32';
+
+// ---------------------------------------------------------------- output helpers
+
+const c = {
+  dim: (s) => `\x1b[2m${s}\x1b[0m`,
+  red: (s) => `\x1b[31m${s}\x1b[0m`,
+  green: (s) => `\x1b[32m${s}\x1b[0m`,
+  yellow: (s) => `\x1b[33m${s}\x1b[0m`,
+  cyan: (s) => `\x1b[36m${s}\x1b[0m`,
+  bold: (s) => `\x1b[1m${s}\x1b[0m`,
+};
+
+let rl = null;
+let busy = false;
+
+/** Prints a line without breaking what the user is typing at the prompt. */
+function say(text = '') {
+  if (rl && !busy) {
+    readline.clearLine(process.stdout, 0);
+    readline.cursorTo(process.stdout, 0);
+    process.stdout.write(text + '\n');
+    rl.prompt(true);
+  } else {
+    process.stdout.write(text + '\n');
+  }
+}
+
+function git(args) {
+  return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+}
+
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (IS_WIN) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else child.kill('SIGTERM');
+}
+
+// ---------------------------------------------------------------- npm run dev
+
+let dev = null;
+let autoRestart = true;
+
+function startDev() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  const log = fs.createWriteStream(DEV_LOG, { flags: 'w' });
+  say(c.dim('[dev] starting npm run dev ...'));
+  // detached: Ctrl+C in this window stops Claude, not the dev server.
+  dev = spawn('npm', ['run', 'dev'], { cwd: ROOT, shell: true, detached: IS_WIN, windowsHide: true });
+  const me = dev;
+  let announced = false;
+  const onData = (buf) => {
+    const text = buf.toString();
+    log.write(text);
+    for (const line of text.split(/\r?\n/)) {
+      const plain = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
+      if (!plain) continue;
+      if (/\b(error|failed)\b|✖/i.test(plain)) say(c.red('[dev] ' + plain));
+      else if (!announced && /opened browser|started dev server|ready/i.test(plain)) {
+        announced = true;
+        say(c.green('[dev] ' + plain));
+      }
+    }
+  };
+  dev.stdout.on('data', onData);
+  dev.stderr.on('data', onData);
+  dev.on('exit', (code) => {
+    log.end();
+    if (dev === me) {
+      dev = null;
+      say(c.yellow(`[dev] npm run dev stopped (code ${code}). Type "restart" to start it again, or "log" to see why.`));
+    }
+  });
+}
+
+async function stopDev() {
+  if (!dev) return;
+  const old = dev;
+  dev = null; // so its exit isn't reported as a crash
+  const exited = new Promise((r) => old.once('exit', r));
+  killTree(old);
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 4000))]);
+}
+
+async function restartDev() {
+  await stopDev();
+  startDev();
+}
+
+function showDevLog() {
+  if (!fs.existsSync(DEV_LOG)) return say('No dev log yet.');
+  const lines = fs.readFileSync(DEV_LOG, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/);
+  say(c.dim('--- last 30 lines of npm run dev ---'));
+  say(lines.slice(-30).join('\n'));
+}
+
+// ---------------------------------------------------------------- git and history
+
+function ensureGitIdentity() {
+  if (!git(['config', 'user.email']).stdout.trim()) git(['config', 'user.email', 'prompt-cli@localhost']);
+  if (!git(['config', 'user.name']).stdout.trim()) git(['config', 'user.name', 'Prompt CLI']);
+}
+
+/** Files changed since the last commit, e.g. ["entrypoints/sidepanel/App.vue"]. */
+function changedFiles() {
+  return git(['status', '--porcelain'])
+    .stdout.split(/\r?\n/)
+    .filter(Boolean)
+    .map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').pop());
+}
+
+function commitAll(subject, body = '') {
+  git(['add', '-A']);
+  const args = ['commit', '-q', '-m', subject];
+  if (body) args.push('-m', body);
+  const r = git(args);
+  if (r.status !== 0 && !/nothing to commit/i.test(r.stdout + r.stderr)) {
+    say(c.red('git commit failed: ' + (r.stderr || r.stdout).trim()));
+    return null;
+  }
+  return git(['rev-parse', '--short', 'HEAD']).stdout.trim();
+}
+
+function historyEntries() {
+  if (!fs.existsSync(HISTORY_FILE)) return [];
+  return fs.readFileSync(HISTORY_FILE, 'utf8').split(/\n(?=## )/).filter((e) => e.startsWith('## '));
+}
+
+function appendHistory(entry) {
+  if (!fs.existsSync(HISTORY_FILE)) {
+    fs.writeFileSync(HISTORY_FILE, '# Prompt history\n\nEvery prompt sent from prompt-cli.bat, newest at the bottom.\n\n');
+  }
+  fs.appendFileSync(HISTORY_FILE, entry.trimEnd() + '\n\n');
+}
+
+function stamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function showHistory() {
+  const entries = historyEntries();
+  if (!entries.length) return say('No prompts yet.');
+  say(entries.slice(-5).join('\n').trimEnd());
+  say(c.dim(`(last ${Math.min(5, entries.length)} of ${entries.length}; full list in PROMPT-HISTORY.md)`));
+}
+
+// ---------------------------------------------------------------- Claude
+
+let sessionId = null;
+let sessionCost = 0;
+let claude = null;
+
+function quote(s) {
+  return `"${s}"`;
+}
+
+/** Runs one prompt through Claude Code. Resolves with { ok, summary, cost }. */
+function runClaude(prompt) {
+  const args = [
+    '-p',
+    '--output-format', 'stream-json',
+    '--verbose',
+    '--permission-mode', 'acceptEdits',
+    '--append-system-prompt-file', RULES_FILE,
+    '--max-budget-usd', String(MAX_BUDGET_USD),
+    '--allowedTools',
+    quote('Bash(npm run compile)'), quote('Bash(npm run build)'),
+    quote('Bash(git status*)'), quote('Bash(git diff*)'), quote('Bash(git log*)'),
+    '--disallowedTools',
+    quote('Read(./prompt-cli.key)'), quote('Bash(git commit*)'), quote('Bash(git push*)'),
+    quote('Bash(git reset*)'), quote('Bash(git checkout*)'), quote('Bash(npm run dev*)'),
+  ];
+  if (MODEL) args.push('--model', MODEL);
+  if (sessionId) args.push('--resume', sessionId);
+
+  return new Promise((resolve) => {
+    // The prompt goes in through stdin, so quotes, & and % in it can't break the command line.
+    claude = spawn('claude', args, { cwd: ROOT, shell: true, env: process.env });
+    claude.stdin.end(prompt);
+
+    let buffer = '';
+    let result = null;
+    const handleLine = (line) => {
+      if (!line.trim()) return;
+      let ev;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        return process.stdout.write(c.red(line) + '\n');
+      }
+      if (ev.session_id) sessionId = ev.session_id;
+      if (ev.type === 'assistant') {
+        for (const block of ev.message?.content ?? []) {
+          if (block.type === 'text' && block.text.trim()) process.stdout.write('\n' + c.cyan(block.text.trim()) + '\n');
+          if (block.type === 'tool_use') {
+            const i = block.input ?? {};
+            const detail = i.file_path ? path.relative(ROOT, i.file_path) : i.command || i.pattern || i.description || '';
+            process.stdout.write(c.dim(`  • ${block.name} ${detail}`.trimEnd()) + '\n');
+          }
+        }
+      }
+      if (ev.type === 'result') result = ev;
+    };
+    claude.stdout.on('data', (buf) => {
+      buffer += buf.toString();
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop();
+      lines.forEach(handleLine);
+    });
+    claude.stderr.on('data', (buf) => process.stdout.write(c.red(buf.toString())));
+    claude.on('exit', (code) => {
+      if (buffer) handleLine(buffer);
+      claude = null;
+      const cost = Number(result?.total_cost_usd) || 0;
+      sessionCost += cost;
+      const ok = Boolean(result) && !result.is_error && code === 0;
+      const summary = typeof result?.result === 'string' ? result.result.trim() : '';
+      if (!result) process.stdout.write(c.red(`\nClaude Code stopped without an answer (exit code ${code}).\n`));
+      else if (!ok) process.stdout.write(c.yellow(`\nClaude Code ended early: ${result.subtype || 'error'}.\n`));
+      resolve({ ok, summary, cost, stopReason: result?.subtype || `exit ${code}` });
+    });
+  });
+}
+
+// ---------------------------------------------------------------- commands
+
+async function handlePrompt(prompt) {
+  ensureGitIdentity();
+  // Keep hand edits apart from Claude's, so "undo" only takes back Claude's.
+  if (changedFiles().length) commitAll('Manual changes (saved before a prompt)');
+
+  say(c.dim(`\nSending to Claude Code${sessionId ? ' (same conversation)' : ''} ... Ctrl+C stops it.`));
+  const { ok, summary, cost, stopReason } = await runClaude(prompt);
+
+  const files = changedFiles();
+  const number = historyEntries().length + 1;
+  appendHistory(
+    [
+      `## ${stamp()} · Prompt ${number}`,
+      '',
+      '**Prompt:**',
+      '',
+      prompt.split(/\r?\n/).map((l) => '> ' + l).join('\n'),
+      '',
+      `**Files changed:** ${files.length ? files.map((f) => '`' + f + '`').join(', ') : 'none'}`,
+      '',
+      `**Claude's reply:** ${summary || (ok ? '(no reply)' : 'Stopped: ' + stopReason)}`,
+      '',
+      `**Cost:** $${cost.toFixed(2)}`,
+    ].join('\n')
+  );
+
+  const title = prompt.replace(/\s+/g, ' ').slice(0, 68);
+  const hash = commitAll(files.length ? `AI: ${title}` : `Note: ${title}`, prompt);
+
+  say('');
+  if (files.length) {
+    say(c.green(`Changed ${files.length} file(s): ${files.join(', ')}`));
+    if (hash) say(c.dim(`Saved as commit ${hash}. Type "undo" to take it back.`));
+  } else {
+    say(c.dim('No files were changed.'));
+  }
+  say(c.dim(`This prompt: $${cost.toFixed(2)} · this session: $${sessionCost.toFixed(2)}`));
+
+  if (files.length) {
+    if (files.some((f) => f === 'package.json' || f === 'package-lock.json')) {
+      say(c.dim('package.json changed, running npm install ...'));
+      spawnSync('npm', ['install'], { cwd: ROOT, shell: true, stdio: 'inherit' });
+    }
+    if (autoRestart || files.some((f) => RESTART_FILES.includes(f))) {
+      say(c.dim('Restarting npm run dev ...'));
+      await restartDev();
+    } else {
+      say(c.dim('npm run dev reloads the extension by itself. Type "restart" if it looks stale.'));
+    }
+  }
+}
+
+/** Takes back the most recent prompt's changes that haven't been undone yet. Keeps PROMPT-HISTORY.md. */
+async function undo() {
+  const log = git(['log', '-n', '100', '--format=%h%x09%s']).stdout.split(/\r?\n/).filter(Boolean);
+  const undone = new Set(log.map((l) => l.split('\t')[1]?.match(/^Undo: ([0-9a-f]+)/)?.[1]).filter(Boolean));
+  const target = log.map((l) => l.split('\t')).find(([h, s]) => s?.startsWith('AI: ') && !undone.has(h));
+  if (!target) return say('Nothing to undo: no change made from a prompt was found.');
+  const [hash, subject] = target;
+
+  ensureGitIdentity();
+  if (changedFiles().length) commitAll('Manual changes (saved before undo)');
+  const r = git(['revert', '--no-commit', hash]);
+  if (r.status !== 0) {
+    git(['revert', '--abort']);
+    return say(c.red(`Could not undo ${hash}: later changes touch the same lines. Nothing was changed.`));
+  }
+  git(['checkout', 'HEAD', '--', 'PROMPT-HISTORY.md']); // keep the history as it is
+  appendHistory(`## ${stamp()} · Undo\n\nTook back commit \`${hash}\` (${subject.slice(4)}).`);
+  commitAll(`Undo: ${hash} ${subject.slice(4)}`);
+  say(c.green(`Took back: ${subject.slice(4)}`));
+  await restartDev();
+}
+
+function help() {
+  say(
+    [
+      '',
+      c.bold('Type what you want changed in the extension and press Enter.'),
+      'Claude edits the code, the change is saved in git and PROMPT-HISTORY.md, and npm run dev restarts.',
+      'Follow-up prompts continue the same conversation, so "make it bigger" works.',
+      '',
+      'For a prompt over several lines, type """ on its own line, write the prompt, then """ again.',
+      '',
+      'Commands:',
+      '  undo              take back the last prompt\'s changes',
+      '  history           show the last 5 prompts',
+      '  new               start a fresh conversation with Claude',
+      '  restart           restart npm run dev',
+      '  log               show the last lines from npm run dev',
+      '  autorestart on|off  restart npm run dev after every change (now: ' + (autoRestart ? 'on' : 'off') + ')',
+      '  cost              money spent this session',
+      '  help              show this list',
+      '  exit              stop everything and close',
+      '',
+    ].join('\n')
+  );
+}
+
+// ---------------------------------------------------------------- start
+
+async function ask(question) {
+  const tmp = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await new Promise((r) => tmp.question(question, r));
+  tmp.close();
+  return answer.trim();
+}
+
+async function setUpKey() {
+  let key = fs.existsSync(KEY_FILE) ? fs.readFileSync(KEY_FILE, 'utf8').trim() : '';
+  if (!key) {
+    say('No Anthropic API key found (prompt-cli.key).');
+    key = await ask('Paste the API key and press Enter, or just press Enter to use a Claude login instead: ');
+    if (key) {
+      fs.writeFileSync(KEY_FILE, key + '\n');
+      say(c.dim('Saved to prompt-cli.key (kept out of git).'));
+    }
+  }
+  if (key) process.env.ANTHROPIC_API_KEY = key;
+}
+
+async function shutdown() {
+  if (claude) killTree(claude);
+  await stopDev();
+  say(c.dim('Stopped. Bye.'));
+  process.exit(0);
+}
+
+async function main() {
+  process.chdir(ROOT);
+  say(c.bold('\n  Extension Prompt CLI') + c.dim(`  (${ROOT})`));
+
+  if (git(['rev-parse', '--is-inside-work-tree']).status !== 0) {
+    say(c.red('This folder is not a git repository, so changes could not be undone. Run "git init" first.'));
+    process.exit(1);
+  }
+  await setUpKey();
+  startDev();
+  help();
+
+  rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: c.bold('\nprompt> ') });
+  let multi = null;
+
+  rl.on('SIGINT', () => {
+    if (claude) {
+      say(c.yellow('\nStopping Claude ...'));
+      killTree(claude);
+    } else shutdown();
+  });
+
+  rl.on('line', async (raw) => {
+    if (busy) return;
+    const line = raw.trimEnd();
+
+    if (multi !== null) {
+      if (line.trim() === '"""') {
+        const text = multi.join('\n').trim();
+        multi = null;
+        if (text) await run(() => handlePrompt(text));
+        else rl.prompt();
+      } else multi.push(raw);
+      return;
+    }
+
+    const cmd = line.trim();
+    const lower = cmd.toLowerCase();
+    if (!cmd) return rl.prompt();
+    if (cmd === '"""') {
+      multi = [];
+      say(c.dim('Write the prompt, then """ on its own line to send it.'));
+      return;
+    }
+    if (lower === 'exit' || lower === 'quit') return shutdown();
+    if (lower === 'help') return help();
+    if (lower === 'history') return showHistory();
+    if (lower === 'log') return showDevLog();
+    if (lower === 'cost') return say(`This session: $${sessionCost.toFixed(2)}`);
+    if (lower === 'new') {
+      sessionId = null;
+      return say('Next prompt starts a fresh conversation.');
+    }
+    if (lower === 'restart') return run(restartDev);
+    if (lower === 'undo') return run(undo);
+    if (lower === 'autorestart on' || lower === 'autorestart off') {
+      autoRestart = lower.endsWith('on');
+      return say(`Auto-restart is ${autoRestart ? 'on' : 'off'}.`);
+    }
+    await run(() => handlePrompt(cmd));
+  });
+
+  async function run(task) {
+    busy = true;
+    rl.pause();
+    try {
+      await task();
+    } catch (err) {
+      process.stdout.write(c.red('Error: ' + (err?.message || err)) + '\n');
+    } finally {
+      busy = false;
+      rl.resume();
+      rl.prompt();
+    }
+  }
+
+  rl.on('close', shutdown);
+  rl.prompt();
+}
+
+main();

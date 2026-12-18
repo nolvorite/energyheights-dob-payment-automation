@@ -26,3 +26,7 @@ web-ext.config.ts
 *.sw?
 .env
 .env.local
+
+# Prompt CLI
+prompt-cli.key
+.prompt-cli/
