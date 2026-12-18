@@ -21,7 +21,7 @@ export default defineConfig({
     envPrefix: ['VITE_', 'WXT_', 'SPREADSHEET_'],
   }),
   manifest: ({ mode }) => {
-    const appName = import.meta.env.WXT_APP_NAME || 'EnergidashGPT';
+    const appName = import.meta.env.WXT_APP_NAME || 'LL97 Extraction And Payments';
 
     // Let the side panel call the spreadsheet API: add its origin to host_permissions.
     const env = loadEnv(mode, process.cwd(), '');

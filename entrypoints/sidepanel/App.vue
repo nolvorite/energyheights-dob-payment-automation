@@ -50,7 +50,7 @@ interface LoginEntry {
   note?: string;
 }
 
-const appName = import.meta.env.WXT_APP_NAME || 'EnergidashGPT';
+const appName = import.meta.env.WXT_APP_NAME || 'LL97 Extraction And Payments';
 const portalUrl = import.meta.env.WXT_DOB_PORTAL_URL || 'https://a810-dobnow.nyc.gov/publish/Index.html#!/';
 
 const setupOpen = ref(true);
