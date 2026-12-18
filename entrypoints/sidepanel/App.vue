@@ -739,7 +739,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- Collapsible: PAYMENT AUTOMATION STATUS -->
+    <!-- Collapsible: PAYMENT AUTOMATION -->
     <section class="rounded-xl border border-slate-200 bg-white overflow-hidden">
       <div class="flex items-center justify-between px-3.5 py-2.5 hover:bg-slate-100 transition-colors">
         <button
@@ -747,7 +747,7 @@ onUnmounted(() => {
           @click="scraperOpen = !scraperOpen"
           class="flex-1 flex items-center gap-2 text-left cursor-pointer"
         >
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-800">PAYMENT AUTOMATION STATUS</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-800">PAYMENT AUTOMATION</span>
         </button>
         <div class="flex items-center gap-2">
           <button
@@ -761,7 +761,7 @@ onUnmounted(() => {
             type="button"
             @click="scraperOpen = !scraperOpen"
             class="text-slate-700 cursor-pointer flex items-center"
-            aria-label="Toggle Payment Automation Status"
+            aria-label="Toggle Payment Automation"
           >
             <svg
               class="w-5 h-5 transition-transform duration-150 shrink-0"
