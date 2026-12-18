@@ -97,3 +97,19 @@ To see it, reload the extension and open the side panel. Check the Setup and Pay
 
 **Cost:** $0.23
 
+## 2026-12-18 12:51 · Prompt 8
+
+**Prompt:**
+
+> Convert the "LL97 Extraction & Payments" Text to "EnergidashGPT"
+
+**Files changed:** `.env.example`, `entrypoints/sidepanel/App.vue`, `wxt.config.ts`
+
+**Claude's reply:** I changed the name from "LL97 Extraction & Payments" to "EnergidashGPT" in the side panel's default title, the extension's default name, and the example settings file.
+
+Your `.env` file also sets its own app name, and that value overrides these defaults. I didn't touch it, so the old name may still show in the side panel until you change `WXT_APP_NAME` there. I can update it if you ask.
+
+The type-check reported one error in `scraperChecks.ts`. It was there before my edit and has nothing to do with the name. Open the side panel after the extension reloads to see the new title.
+
+**Cost:** $0.07
+
