@@ -14,6 +14,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const KEY_FILE = path.join(ROOT, 'prompt-cli.key');
 const STATE_DIR = path.join(ROOT, '.prompt-cli');
 const DEV_LOG = path.join(STATE_DIR, 'dev.log');
+const RUNNING_FILE = path.join(STATE_DIR, 'running.pid'); // tells BILLING.bat that EnergidashGPT is open
+const RESTART_FILE = path.join(STATE_DIR, 'restart-dev'); // BILLING.bat creates this after saving .env
 const HISTORY_FILE = path.join(ROOT, 'PROMPT-HISTORY.md');
 const RULES_FILE = 'tools/prompt-cli-rules.md';
 
@@ -473,7 +475,21 @@ async function setUpKey() {
   if (key) process.env.ANTHROPIC_API_KEY = key;
 }
 
+/** Restarts npm run dev when BILLING.bat asks for it (after it saved new details to .env). */
+function watchForRestartRequests() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(RUNNING_FILE, String(process.pid));
+  fs.rmSync(RESTART_FILE, { force: true });
+  setInterval(async () => {
+    if (!fs.existsSync(RESTART_FILE)) return;
+    fs.rmSync(RESTART_FILE, { force: true });
+    say(c.green(`${ICON.ok} Billing details were updated in .env.`) + c.gray(' Restarting npm run dev so the extension gets them ...'));
+    await restartDev();
+  }, 1000).unref();
+}
+
 async function shutdown() {
+  fs.rmSync(RUNNING_FILE, { force: true });
   if (claude) killTree(claude);
   await stopDev();
   stopSpinner();
@@ -504,6 +520,7 @@ async function main() {
   }
   await setUpKey();
   startDev();
+  watchForRestartRequests();
   help();
 
   rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '\n' + ACCENT(c.bold(ICON.arrow)) + ' ' });
