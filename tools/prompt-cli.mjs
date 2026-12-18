@@ -185,7 +185,7 @@ async function stopDev() {
 async function restartDev() {
   await stopDev();
   startDev();
-  say(c.yellow(`${ICON.warn} When npm run dev is ready, press Alt+R on any page in Chrome to reload the extension.`));
+  say(c.gray(`${ICON.dot} The extension reloads in Chrome by itself a few seconds after npm run dev is ready.`));
 }
 
 function showDevLog() {
