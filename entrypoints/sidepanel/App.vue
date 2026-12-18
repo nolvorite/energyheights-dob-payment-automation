@@ -642,27 +642,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-950 text-slate-100 p-4 flex flex-col gap-3">
-    <header class="flex items-center justify-between border-b border-slate-800 pb-3">
+  <div class="min-h-screen bg-slate-50 text-slate-900 p-4 flex flex-col gap-3">
+    <header class="flex items-center justify-between border-b border-slate-200 pb-3">
       <div>
-        <h1 class="text-base font-semibold tracking-tight text-white">{{ appName }}</h1>
-        <p class="text-xs text-slate-400">Local DOB NOW Assistant</p>
+        <h1 class="text-base font-semibold tracking-tight text-slate-900">{{ appName }}</h1>
+        <p class="text-xs text-slate-600">Local DOB NOW Assistant</p>
       </div>
-      <span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 border border-emerald-500/30">
+      <span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-500/30">
         Local
       </span>
     </header>
 
     <!-- Collapsible: Setup -->
-    <section class="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+    <section class="rounded-xl border border-slate-200 bg-white overflow-hidden">
       <button
         type="button"
         @click="setupOpen = !setupOpen"
-        class="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-slate-800/60 transition-colors cursor-pointer"
+        class="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-slate-100 transition-colors cursor-pointer"
       >
-        <span class="text-xs font-semibold uppercase tracking-wider text-slate-200">Setup</span>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-800">Setup</span>
         <svg
-          class="w-5 h-5 text-slate-300 transition-transform duration-150 shrink-0"
+          class="w-5 h-5 text-slate-700 transition-transform duration-150 shrink-0"
           :class="setupOpen ? 'rotate-180' : ''"
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -676,10 +676,10 @@ onUnmounted(() => {
         </svg>
       </button>
 
-      <div v-show="setupOpen" class="border-t border-slate-800 p-3.5 flex flex-col gap-4">
+      <div v-show="setupOpen" class="border-t border-slate-200 p-3.5 flex flex-col gap-4">
         <!-- Portal box -->
-        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <p class="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-2">Portal</p>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-slate-600 mb-2">Portal</p>
           <a
             :href="portalUrl"
             target="_blank"
@@ -689,26 +689,26 @@ onUnmounted(() => {
             <span>Open DOB NOW Public Portal</span>
             <span aria-hidden="true">&#8599;</span>
           </a>
-          <p class="mt-2 text-[11px] text-slate-400 break-all">{{ portalUrl }}</p>
+          <p class="mt-2 text-[11px] text-slate-600 break-all">{{ portalUrl }}</p>
         </div>
 
         <!-- Logins box -->
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
-            <h2 class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Logins (.env)</h2>
+            <h2 class="text-[11px] font-medium uppercase tracking-wider text-slate-600">Logins (.env)</h2>
             <span class="text-xs text-slate-500">{{ parsed.items.length }} configured</span>
           </div>
 
           <div
             v-if="parsed.error"
-            class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-200"
+            class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800"
           >
             {{ parsed.error }}
           </div>
 
           <div
             v-else-if="parsed.items.length === 0"
-            class="rounded-lg border border-slate-800 bg-slate-950/50 p-2.5 text-xs text-slate-400"
+            class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600"
           >
             No logins found. Add entries to WXT_DOB_LOGINS in your .env file and restart npm run dev.
           </div>
@@ -717,22 +717,22 @@ onUnmounted(() => {
             <li
               v-for="(item, idx) in parsed.items"
               :key="idx"
-              class="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 flex flex-col gap-1"
+              class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 flex flex-col gap-1"
             >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="text-sm font-medium text-white truncate">{{ item.label }}</p>
-                  <p class="text-xs text-sky-300 break-all">{{ item.email }}</p>
+                  <p class="text-sm font-medium text-slate-900 truncate">{{ item.label }}</p>
+                  <p class="text-xs text-sky-700 break-all">{{ item.email }}</p>
                 </div>
                 <button
                   type="button"
                   @click="copyEmail(item.email)"
-                  class="shrink-0 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs font-medium text-slate-200 cursor-pointer transition-colors"
+                  class="shrink-0 rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-800 cursor-pointer transition-colors"
                 >
                   {{ copiedEmail === item.email ? 'Copied' : 'Copy' }}
                 </button>
               </div>
-              <p v-if="item.note" class="text-[11px] text-slate-400">{{ item.note }}</p>
+              <p v-if="item.note" class="text-[11px] text-slate-600">{{ item.note }}</p>
             </li>
           </ul>
         </div>
@@ -740,27 +740,27 @@ onUnmounted(() => {
     </section>
 
     <!-- Collapsible: PAYMENT AUTOMATION STATUS -->
-    <section class="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-      <div class="flex items-center justify-between px-3.5 py-2.5 hover:bg-slate-800/60 transition-colors">
+    <section class="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div class="flex items-center justify-between px-3.5 py-2.5 hover:bg-slate-100 transition-colors">
         <button
           type="button"
           @click="scraperOpen = !scraperOpen"
           class="flex-1 flex items-center gap-2 text-left cursor-pointer"
         >
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-200">PAYMENT AUTOMATION STATUS</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-800">PAYMENT AUTOMATION STATUS</span>
         </button>
         <div class="flex items-center gap-2">
           <button
             type="button"
             @click.stop="runChecks"
-            class="rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-300 cursor-pointer transition-colors"
+            class="rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 cursor-pointer transition-colors"
           >
             {{ isChecking ? 'Checking...' : 'Refresh' }}
           </button>
           <button
             type="button"
             @click="scraperOpen = !scraperOpen"
-            class="text-slate-300 cursor-pointer flex items-center"
+            class="text-slate-700 cursor-pointer flex items-center"
             aria-label="Toggle Payment Automation Status"
           >
             <svg
@@ -780,20 +780,20 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-show="scraperOpen" class="border-t border-slate-800 p-3.5 flex flex-col gap-3">
-        <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+      <div v-show="scraperOpen" class="border-t border-slate-200 p-3.5 flex flex-col gap-3">
+        <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
           DOB NOW pages can get stuck in a refresh loop—stop or reload the tab until it settles.
         </div>
 
-        <ol class="relative border-l border-slate-700 ml-2.5 flex flex-col gap-4 list-none p-0 m-0">
+        <ol class="relative border-l border-slate-300 ml-2.5 flex flex-col gap-4 list-none p-0 m-0">
           <li v-for="step in steps" :key="step.id" class="pl-5 relative">
             <span
-              class="absolute -left-[6.5px] top-[18px] h-3 w-3 rounded-full border-2 border-slate-950"
+              class="absolute -left-[6.5px] top-[18px] h-3 w-3 rounded-full border-2 border-slate-50"
               :class="step.completed ? 'bg-emerald-500' : 'bg-rose-500'"
             />
-            <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-medium text-white m-0">{{ step.title }}</h3>
+                <h3 class="text-sm font-medium text-slate-900 m-0">{{ step.title }}</h3>
                 <button
                   type="button"
                   @click="runChecks"
@@ -803,12 +803,12 @@ onUnmounted(() => {
                   {{ step.completed ? step.okLabel : step.pendingLabel }}
                 </button>
               </div>
-              <p v-if="step.detail" class="mt-1 text-xs text-slate-400">{{ step.detail }}</p>
+              <p v-if="step.detail" class="mt-1 text-xs text-slate-600">{{ step.detail }}</p>
 
               <!-- Import Data: choose the .xlsx, Upload Data (needs the Submit Local Law 97 Payment page), list of entries -->
               <div v-if="step.id === 'import-data'" class="mt-3 flex flex-col gap-2">
                 <label
-                  class="flex items-center gap-2 rounded-lg border border-dashed border-slate-700 bg-slate-900/60 px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer hover:border-slate-500 transition-colors"
+                  class="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-700 cursor-pointer hover:border-slate-400 transition-colors"
                 >
                   <input
                     ref="fileInputRef"
@@ -818,10 +818,10 @@ onUnmounted(() => {
                     :disabled="uploadingData"
                     @change="onFileSelected"
                   />
-                  <span class="shrink-0 rounded border border-slate-600 bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium">
+                  <span class="shrink-0 rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium">
                     Choose .xlsx
                   </span>
-                  <span class="truncate" :class="selectedFile ? 'text-white' : 'text-slate-500'">
+                  <span class="truncate" :class="selectedFile ? 'text-slate-900' : 'text-slate-500'">
                     {{ selectedFile ? selectedFile.name : 'No spreadsheet selected' }}
                   </span>
                 </label>
@@ -833,7 +833,7 @@ onUnmounted(() => {
                   :class="
                     importPageOpen && selectedFile
                       ? 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer disabled:opacity-60'
-                      : 'bg-slate-700 opacity-60'
+                      : 'bg-slate-400 opacity-60'
                   "
                 >
                   {{ uploadingData ? 'Uploading...' : 'Upload Data' }}
@@ -845,7 +845,7 @@ onUnmounted(() => {
                   :disabled="!dataUploaded || uploadingData || submissionRunning || paymentRunning"
                   @click="submitPaymentData"
                   class="rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors disabled:cursor-not-allowed"
-                  :class="dataUploaded ? 'bg-sky-600 hover:bg-sky-500 cursor-pointer disabled:opacity-60' : 'bg-slate-700 opacity-60'"
+                  :class="dataUploaded ? 'bg-sky-600 hover:bg-sky-500 cursor-pointer disabled:opacity-60' : 'bg-slate-400 opacity-60'"
                 >
                   Submit LL97 Payment Data
                 </button>
@@ -853,27 +853,27 @@ onUnmounted(() => {
                 <!-- Log box: one line per logSubmission() call -->
                 <div
                   v-if="submissionOpen"
-                  class="h-[240px] overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300"
+                  class="h-[240px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-700"
                 >
                   <div v-for="log in submissionLogs" :key="log.id">
                     <span class="text-slate-500 mr-1.5">{{ log.time }}</span>{{ log.message }}
                   </div>
                 </div>
 
-                <p v-if="!spreadsheetEndpoint" class="text-[11px] text-amber-300 m-0">
+                <p v-if="!spreadsheetEndpoint" class="text-[11px] text-amber-700 m-0">
                   SPREADSHEET_ENDPOINT is not set in .env.
                 </p>
-                <p v-if="uploadStatus" class="text-[11px] text-emerald-300 m-0">{{ uploadStatus }}</p>
-                <p v-if="uploadError" class="text-[11px] text-rose-400 m-0">{{ uploadError }}</p>
+                <p v-if="uploadStatus" class="text-[11px] text-emerald-700 m-0">{{ uploadStatus }}</p>
+                <p v-if="uploadError" class="text-[11px] text-rose-600 m-0">{{ uploadError }}</p>
 
                 <!-- Entries currently in ll97_entries (from the last spreadsheet import) -->
-                <div class="rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
-                  <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-slate-800">
+                <div class="rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                  <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-slate-200">
                     <button
                       type="button"
                       @click="entriesOpen = !entriesOpen"
                       :aria-expanded="entriesOpen"
-                      class="flex-1 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300 cursor-pointer"
+                      class="flex-1 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-700 cursor-pointer"
                     >
                       <span class="inline-block mr-1 text-slate-500 transition-transform" :class="entriesOpen ? 'rotate-90' : ''" aria-hidden="true">&#9656;</span>
                       Imported Entries ({{ ll97Entries.length }})
@@ -885,7 +885,7 @@ onUnmounted(() => {
                       type="button"
                       :disabled="loadingEntries || !spreadsheetEndpoint"
                       @click="loadEntries"
-                      class="shrink-0 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="shrink-0 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {{ loadingEntries ? 'Loading...' : 'Reload' }}
                     </button>
@@ -894,23 +894,23 @@ onUnmounted(() => {
                     <p v-if="ll97Entries.length === 0" class="m-0 px-2.5 py-2 text-[11px] text-slate-500">
                       No entries yet. Choose the import spreadsheet and click Upload Data.
                     </p>
-                    <ol v-else class="max-h-[320px] overflow-y-auto list-none m-0 p-0 divide-y divide-slate-800">
+                    <ol v-else class="max-h-[320px] overflow-y-auto list-none m-0 p-0 divide-y divide-slate-200">
                       <li v-for="(entry, i) in ll97Entries" :key="entry.id" class="px-2.5 py-2 flex flex-col gap-0.5">
                         <div class="flex items-start justify-between gap-2">
-                          <p class="m-0 text-xs font-medium text-white">
+                          <p class="m-0 text-xs font-medium text-slate-900">
                             <span class="text-slate-500 mr-1">{{ i + 1 }}.</span>{{ entry.address || '(no address)' }}
                           </p>
-                          <span class="shrink-0 text-[10px] text-slate-400">{{ entry.calendar_year }}</span>
+                          <span class="shrink-0 text-[10px] text-slate-600">{{ entry.calendar_year }}</span>
                         </div>
-                        <p class="m-0 text-[11px] text-slate-300">
+                        <p class="m-0 text-[11px] text-slate-700">
                           <span class="text-slate-500">BBL</span> {{ entry.bbl }}
                           <span class="text-slate-500 ml-2">BINS</span> <span class="font-mono">{{ entry.bins }}</span>
                         </p>
-                        <p class="m-0 text-[11px] text-slate-400 truncate">
-                          {{ entry.owner_type }} &middot; <span class="text-sky-300">{{ entry.owner_email }}</span>
+                        <p class="m-0 text-[11px] text-slate-600 truncate">
+                          {{ entry.owner_type }} &middot; <span class="text-sky-700">{{ entry.owner_email }}</span>
                         </p>
                         <div class="mt-0.5 flex items-center justify-between gap-2 text-[11px]">
-                          <span class="text-slate-300">
+                          <span class="text-slate-700">
                             <span class="text-slate-500">Transaction</span>
                             <span class="font-mono ml-1">{{ entry.transaction_number ?? '—' }}</span>
                           </span>
@@ -924,7 +924,7 @@ onUnmounted(() => {
                           <span
                             v-else
                             class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                            :class="isSubmitted(entry) ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'"
+                            :class="isSubmitted(entry) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'"
                           >
                             {{ isSubmitted(entry) ? 'Submitted' : 'Not submitted' }}
                           </span>
@@ -938,14 +938,14 @@ onUnmounted(() => {
               <!-- Payment Queue: the steps are in paymentQueue.ts -->
               <div v-if="step.id === 'payment-queue'" class="mt-3 flex flex-col gap-2">
                 <!-- Wait before each step. Can be changed while running; applies from the next step -->
-                <label class="flex items-center justify-between gap-2 text-xs text-slate-300">
+                <label class="flex items-center justify-between gap-2 text-xs text-slate-700">
                   <span>Wait before each step (seconds)</span>
                   <input
                     v-model="paymentInterval"
                     type="number"
                     min="0"
                     step="1"
-                    class="w-16 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-right text-xs text-white"
+                    class="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs text-slate-900"
                   />
                 </label>
 
@@ -954,7 +954,7 @@ onUnmounted(() => {
                   type="button"
                   :disabled="!step.completed || !dashboardOpen || submittedRows.length === 0 || paymentRunning || uploadingData"
                   @click="startPaymentAutomation(submittedRows)"
-                  class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors disabled:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                  class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors disabled:bg-slate-400 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {{ paymentRunning ? 'Running...' : 'Start Payment Automation' }}
                 </button>
@@ -962,7 +962,7 @@ onUnmounted(() => {
                 <!-- Log box: one line per logPayment() call -->
                 <div
                   v-if="paymentOpen"
-                  class="h-[240px] overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300"
+                  class="h-[240px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-700"
                 >
                   <div v-for="log in paymentLogs" :key="log.id">
                     <span class="text-slate-500 mr-1.5">{{ log.time }}</span>{{ log.message }}

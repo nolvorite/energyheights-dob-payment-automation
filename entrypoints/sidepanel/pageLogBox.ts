@@ -28,15 +28,15 @@ function drawLogBoxInPage(lines: PageLogLine[]): void {
   }
   box.style.cssText =
     'position:fixed;top:16px;right:16px;z-index:2147483647;width:360px;max-width:calc(100vw - 32px);' +
-    'box-sizing:border-box;padding:10px 12px;border:1px solid #334155;border-radius:8px;background:#020617;' +
-    'color:#e2e8f0;font:12px/1.5 Consolas,monospace;text-align:left;overflow-wrap:anywhere;' +
+    'box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;' +
+    'color:#1e293b;font:12px/1.5 Consolas,monospace;text-align:left;overflow-wrap:anywhere;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;'; // pointer-events: clicks go through to the page
 
   box.replaceChildren(
     ...lines.map((line) => {
       const row = document.createElement('div');
       row.textContent = line.message;
-      if (line.done) row.style.cssText = 'color:#4ade80;font-weight:bold;';
+      if (line.done) row.style.cssText = 'color:#16a34a;font-weight:bold;';
       return row;
     })
   );
