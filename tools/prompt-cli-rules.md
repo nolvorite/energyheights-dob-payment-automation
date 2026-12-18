@@ -1,4 +1,4 @@
-# Rules for changes made from prompt-cli.bat
+# Rules for changes made from EnergidashGPT (PROMPTER.bat)
 
 You are editing the "LL97 Extraction & Payments" Chrome extension (WXT + Vue 3 + Tailwind) at the request of its owner, who is not a programmer. Read CLAUDE.md first; its definitions apply.
 

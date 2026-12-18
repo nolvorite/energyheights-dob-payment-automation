@@ -12,6 +12,9 @@ const ICON_MAP = {
 
 export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
+  // Don't open a new browser on `npm run dev`. Load .output/chrome-mv3-dev once with "Load unpacked"
+  // in your own Chrome instead (your sign-ins stay). After a dev restart, press Alt+R in Chrome to reload it.
+  webExt: { disabled: true },
   vite: () => ({
     plugins: [tailwindcss()],
     // Expose SPREADSHEET_* vars (e.g. SPREADSHEET_ENDPOINT) to the extension code, alongside WXT_*.

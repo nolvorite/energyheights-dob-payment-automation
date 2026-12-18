@@ -1,6 +1,6 @@
-// Prompt CLI: type what you want changed in the extension, Claude Code edits the code,
+// EnergidashGPT: type what you want changed in the extension, Claude Code edits the code,
 // every change is committed to git and logged in PROMPT-HISTORY.md, and `npm run dev` is restarted.
-// Started by prompt-cli.bat in the project folder.
+// Started by PROMPTER.bat (or the EnergidashGPT shortcut) in the project folder.
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -138,14 +138,15 @@ function killTree(child) {
 // ---------------------------------------------------------------- npm run dev
 
 let dev = null;
+/** On: npm run dev is stopped and started again after every prompt that changed files. */
 let autoRestart = true;
 
 function startDev() {
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const log = fs.createWriteStream(DEV_LOG, { flags: 'w' });
   say(c.gray(`${ICON.dot} dev  starting npm run dev ...`));
-  // detached: Ctrl+C in this window stops Claude, not the dev server.
-  dev = spawn('npm', ['run', 'dev'], { cwd: ROOT, shell: true, detached: IS_WIN, windowsHide: true });
+  // Runs hidden, with no window of its own. Ctrl+C is read by this CLI (see rl.on('SIGINT')), so it never reaches npm.
+  dev = spawn('npm run dev', { cwd: ROOT, shell: true, windowsHide: true });
   const me = dev;
   let announced = false;
   const onData = (buf) => {
@@ -184,6 +185,7 @@ async function stopDev() {
 async function restartDev() {
   await stopDev();
   startDev();
+  say(c.yellow(`${ICON.warn} When npm run dev is ready, press Alt+R on any page in Chrome to reload the extension.`));
 }
 
 function showDevLog() {
@@ -227,7 +229,7 @@ function historyEntries() {
 
 function appendHistory(entry) {
   if (!fs.existsSync(HISTORY_FILE)) {
-    fs.writeFileSync(HISTORY_FILE, '# Prompt history\n\nEvery prompt sent from prompt-cli.bat, newest at the bottom.\n\n');
+    fs.writeFileSync(HISTORY_FILE, '# Prompt history\n\nEvery prompt sent from EnergidashGPT, newest at the bottom.\n\n');
   }
   fs.appendFileSync(HISTORY_FILE, entry.trimEnd() + '\n\n');
 }
@@ -284,7 +286,7 @@ function runClaude(prompt) {
 
   return new Promise((resolve) => {
     // The prompt goes in through stdin, so quotes, & and % in it can't break the command line.
-    claude = spawn('claude', args, { cwd: ROOT, shell: true, env: process.env });
+    claude = spawn(['claude', ...args].join(' '), { cwd: ROOT, shell: true, env: process.env, windowsHide: true });
     claude.stdin.end(prompt);
 
     let buffer = '';
@@ -389,18 +391,18 @@ async function handlePrompt(prompt) {
   } else {
     say(c.gray(`${ICON.dot} No files were changed.`));
   }
-  say(c.gray(`  ${MODEL} · $${cost.toFixed(2)} this prompt · $${sessionCost.toFixed(2)} this session`));
+  say(c.gray(`  ${MODEL} · $${cost.toFixed(2)} this prompt`));
 
   if (files.length) {
     if (files.some((f) => f === 'package.json' || f === 'package-lock.json')) {
       say(c.gray(`${ICON.dot} package.json changed, running npm install ...`));
-      spawnSync('npm', ['install'], { cwd: ROOT, shell: true, stdio: 'inherit' });
+      spawnSync('npm install', { cwd: ROOT, shell: true, stdio: 'inherit' });
     }
     if (autoRestart || files.some((f) => RESTART_FILES.includes(f))) {
       say(c.gray(`${ICON.dot} restarting npm run dev so the change loads ...`));
       await restartDev();
     } else {
-      say(c.gray(`${ICON.dot} npm run dev reloads the extension by itself. Type "restart" if it looks stale.`));
+      say(c.gray(`${ICON.dot} The extension reloads in Chrome by itself.`));
     }
   }
 }
@@ -436,13 +438,14 @@ function help() {
     ['restart', 'restart npm run dev'],
     ['log', 'show the last lines from npm run dev'],
     ['autorestart on|off', `restart npm run dev after each change (now ${autoRestart ? 'on' : 'off'})`],
-    ['cost', 'money spent this session'],
     ['help', 'show this list'],
     ['exit', 'stop everything and close'],
   ];
   say('');
   say(c.bold('Type what you want changed in the extension and press Enter.'));
-  say(c.gray('Claude edits the code, the change is saved in git and PROMPT-HISTORY.md, and npm run dev restarts.'));
+  say(c.gray('Claude edits the code, the change is saved in git and PROMPT-HISTORY.md, and the extension reloads in Chrome.'));
+  say(c.gray('First time only: in Chrome open chrome://extensions, turn on Developer mode, click "Load unpacked"'));
+  say(c.gray('and pick the .output\\chrome-mv3-dev folder inside this project.'));
   say(c.gray('Follow-ups continue the same conversation. For several lines, put """ on its own line before and after.'));
   say('');
   for (const [name, what] of cmds) say(`  ${c.cyan(name.padEnd(24))} ${c.gray(what)}`);
@@ -478,10 +481,22 @@ async function shutdown() {
   process.exit(0);
 }
 
+const APP_TITLE = 'EnergidashGPT';
+/** npm and Claude Code rename the window while they run, so the title is set back every second. */
+function keepTitle() {
+  const set = () => {
+    process.title = APP_TITLE;
+    process.stdout.write(`\x1b]0;${APP_TITLE}\x07`);
+  };
+  set();
+  setInterval(set, 1000).unref();
+}
+
 async function main() {
   process.chdir(ROOT);
+  keepTitle();
   say('');
-  say(box('', `${c.bold('Extension Prompt CLI')}\n${c.gray('Change the Chrome extension by describing what you want.')}\n\n${c.gray('folder')}  ${ROOT}\n${c.gray('model')}   ${MODEL}`));
+  say(box('', `${c.bold('EnergidashGPT')}\n${c.gray('Change the Chrome extension by describing what you want.')}\n\n${c.gray('folder')}  ${ROOT}\n${c.gray('model')}   ${MODEL}`));
 
   if (git(['rev-parse', '--is-inside-work-tree']).status !== 0) {
     say(c.red('This folder is not a git repository, so changes could not be undone. Run "git init" first.'));
@@ -494,6 +509,9 @@ async function main() {
   rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '\n' + ACCENT(c.bold(ICON.arrow)) + ' ' });
   let multi = null;
 
+  process.on('SIGINT', () => {
+    if (claude) killTree(claude);
+  });
   rl.on('SIGINT', () => {
     if (claude) {
       say(c.yellow(`\n${ICON.warn} Stopping Claude ...`));
@@ -527,7 +545,6 @@ async function main() {
     if (lower === 'help') return help();
     if (lower === 'history') return showHistory();
     if (lower === 'log') return showDevLog();
-    if (lower === 'cost') return say(`This session: $${sessionCost.toFixed(2)}`);
     if (lower === 'new') {
       sessionId = null;
       return say('Next prompt starts a fresh conversation.');
@@ -546,8 +563,7 @@ async function main() {
   });
 
   async function run(task) {
-    busy = true;
-    rl.pause();
+    busy = true; // lines typed now are ignored; readline keeps reading keys so Ctrl+C still comes here
     try {
       await task();
     } catch (err) {
@@ -555,7 +571,6 @@ async function main() {
       process.stdout.write(c.red(`${ICON.fail} Error: ` + (err?.message || err)) + '\n');
     } finally {
       busy = false;
-      rl.resume();
       rl.prompt();
     }
   }
