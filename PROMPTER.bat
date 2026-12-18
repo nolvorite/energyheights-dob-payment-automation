@@ -3,6 +3,16 @@ rem Extension Prompt CLI: prompt changes into this Chrome extension with Claude 
 rem Double-click this file, or run it from a terminal in this folder.
 setlocal
 cd /d "%~dp0"
+
+rem Reopen in Windows Terminal when it's installed: it draws the colors and symbols properly.
+if defined WT_SESSION goto :in_terminal
+where wt >nul 2>nul
+if errorlevel 1 goto :in_terminal
+start "" wt --title "Extension Prompt CLI" -d "%~dp0." cmd /c "%~f0"
+goto :eof
+:in_terminal
+
+chcp 65001 >nul
 title Extension Prompt CLI
 
 where node >nul 2>nul

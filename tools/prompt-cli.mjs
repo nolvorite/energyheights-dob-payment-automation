@@ -18,9 +18,9 @@ const HISTORY_FILE = path.join(ROOT, 'PROMPT-HISTORY.md');
 const RULES_FILE = 'tools/prompt-cli-rules.md';
 
 /** Most one prompt may spend, in US dollars. Claude stops when it reaches this. */
-const MAX_BUDGET_USD = 3;
-/** Model alias or full name; empty = Claude Code's default. */
-const MODEL = process.env.PROMPT_CLI_MODEL || '';
+const MAX_BUDGET_USD = 2;
+/** Model alias (haiku, sonnet, opus) or full name. "model haiku" is cheaper for small changes. */
+let MODEL = process.env.PROMPT_CLI_MODEL || 'sonnet';
 /** Files that need a full restart of `npm run dev` (and maybe `npm install`) when they change. */
 const RESTART_FILES = ['package.json', 'package-lock.json', 'wxt.config.ts', 'web-ext.config.ts', '.env', 'tsconfig.json'];
 
@@ -28,21 +28,94 @@ const IS_WIN = process.platform === 'win32';
 
 // ---------------------------------------------------------------- output helpers
 
+const paint = (code) => (s) => `\x1b[${code}m${s}\x1b[0m`;
 const c = {
-  dim: (s) => `\x1b[2m${s}\x1b[0m`,
-  red: (s) => `\x1b[31m${s}\x1b[0m`,
-  green: (s) => `\x1b[32m${s}\x1b[0m`,
-  yellow: (s) => `\x1b[33m${s}\x1b[0m`,
-  cyan: (s) => `\x1b[36m${s}\x1b[0m`,
-  bold: (s) => `\x1b[1m${s}\x1b[0m`,
+  dim: paint('2'),
+  bold: paint('1'),
+  red: paint('31'),
+  green: paint('32'),
+  yellow: paint('33'),
+  magenta: paint('35'),
+  cyan: paint('36'),
+  gray: paint('90'),
+};
+const ACCENT = c.magenta;
+// Windows Terminal (WT_SESSION) and other modern terminals draw these; the old console window gets plain ASCII.
+const FANCY = !IS_WIN || Boolean(process.env.WT_SESSION || process.env.TERM_PROGRAM);
+const SPIN = FANCY ? ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] : ['|', '/', '-', '\\'];
+const ICON = FANCY
+  ? { ok: '✔', fail: '✖', warn: '▲', dot: '●', arrow: '❯', file: '›' }
+  : { ok: 'OK', fail: 'X', warn: '!', dot: '*', arrow: '>', file: '-' };
+const TOOL_ICON = { Read: '📄', Edit: '✏️', MultiEdit: '✏️', Write: '📝', Bash: '⚙️', PowerShell: '⚙️', Grep: '🔍', Glob: '🔍', TodoWrite: '📋' };
+
+const width = () => Math.max(40, Math.min((process.stdout.columns || 80) - 2, 100));
+const visible = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+
+function wrap(text, max) {
+  const out = [];
+  for (const para of text.split(/\r?\n/)) {
+    let line = '';
+    for (const word of para.split(/\s+/)) {
+      if (!word) continue;
+      if (line && visible(line + ' ' + word).length > max) {
+        out.push(line);
+        line = word;
+      } else line = line ? line + ' ' + word : word;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** A rounded box with an optional title, e.g. around Claude's reply. */
+function box(title, body, color = ACCENT) {
+  const w = width();
+  const [tl, tr, bl, br, h, v] = FANCY ? ['╭', '╮', '╰', '╯', '─', '│'] : ['+', '+', '+', '+', '-', '|'];
+  const head = title ? `${h} ${title} ` : '';
+  const lines = [color(tl + head + h.repeat(Math.max(0, w - 2 - head.length)) + tr)];
+  for (const l of wrap(body, w - 4)) lines.push(color(v) + ' ' + l + ' '.repeat(Math.max(0, w - 3 - visible(l).length)) + color(v));
+  lines.push(color(bl + h.repeat(w - 2) + br));
+  return lines.join('\n');
+}
+
+const rule = (label = '') => {
+  const h = FANCY ? '─' : '-';
+  return c.gray(h.repeat(2) + (label ? ` ${label} ` : '') + h.repeat(Math.max(0, width() - label.length - 4)));
 };
 
 let rl = null;
 let busy = false;
 
-/** Prints a line without breaking what the user is typing at the prompt. */
+// ---- spinner shown while Claude works
+let spinner = null;
+function spinnerLine() {
+  const secs = Math.round((Date.now() - spinner.start) / 1000);
+  return `${ACCENT(SPIN[spinner.frame % SPIN.length])} ${spinner.label} ${c.gray('· ' + secs + 's · Ctrl+C to stop')}`;
+}
+function startSpinner(label) {
+  spinner = { label, start: Date.now(), frame: 0 };
+  spinner.timer = setInterval(() => {
+    spinner.frame++;
+    readline.cursorTo(process.stdout, 0);
+    readline.clearLine(process.stdout, 0);
+    process.stdout.write(spinnerLine());
+  }, 100);
+}
+function stopSpinner() {
+  if (!spinner) return;
+  clearInterval(spinner.timer);
+  spinner = null;
+  readline.cursorTo(process.stdout, 0);
+  readline.clearLine(process.stdout, 0);
+}
+
+/** Prints a line without breaking what the user is typing, or the spinner. */
 function say(text = '') {
-  if (rl && !busy) {
+  if (spinner) {
+    readline.cursorTo(process.stdout, 0);
+    readline.clearLine(process.stdout, 0);
+    process.stdout.write(text + '\n' + spinnerLine());
+  } else if (rl && !busy) {
     readline.clearLine(process.stdout, 0);
     readline.cursorTo(process.stdout, 0);
     process.stdout.write(text + '\n');
@@ -70,7 +143,7 @@ let autoRestart = true;
 function startDev() {
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const log = fs.createWriteStream(DEV_LOG, { flags: 'w' });
-  say(c.dim('[dev] starting npm run dev ...'));
+  say(c.gray(`${ICON.dot} dev  starting npm run dev ...`));
   // detached: Ctrl+C in this window stops Claude, not the dev server.
   dev = spawn('npm', ['run', 'dev'], { cwd: ROOT, shell: true, detached: IS_WIN, windowsHide: true });
   const me = dev;
@@ -81,10 +154,10 @@ function startDev() {
     for (const line of text.split(/\r?\n/)) {
       const plain = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
       if (!plain) continue;
-      if (/\b(error|failed)\b|✖/i.test(plain)) say(c.red('[dev] ' + plain));
+      if (/\b(error|failed)\b|✖/i.test(plain)) say(c.red(`${ICON.dot} dev  `) + plain);
       else if (!announced && /opened browser|started dev server|ready/i.test(plain)) {
         announced = true;
-        say(c.green('[dev] ' + plain));
+        say(c.green(`${ICON.dot} dev  `) + c.gray(plain));
       }
     }
   };
@@ -94,7 +167,7 @@ function startDev() {
     log.end();
     if (dev === me) {
       dev = null;
-      say(c.yellow(`[dev] npm run dev stopped (code ${code}). Type "restart" to start it again, or "log" to see why.`));
+      say(c.yellow(`${ICON.warn} dev  npm run dev stopped (code ${code}). Type "restart" to start it again, or "log" to see why.`));
     }
   });
 }
@@ -116,7 +189,7 @@ async function restartDev() {
 function showDevLog() {
   if (!fs.existsSync(DEV_LOG)) return say('No dev log yet.');
   const lines = fs.readFileSync(DEV_LOG, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/);
-  say(c.dim('--- last 30 lines of npm run dev ---'));
+  say(rule('last 30 lines of npm run dev'));
   say(lines.slice(-30).join('\n'));
 }
 
@@ -168,8 +241,16 @@ function stamp() {
 function showHistory() {
   const entries = historyEntries();
   if (!entries.length) return say('No prompts yet.');
-  say(entries.slice(-5).join('\n').trimEnd());
-  say(c.dim(`(last ${Math.min(5, entries.length)} of ${entries.length}; full list in PROMPT-HISTORY.md)`));
+  for (const e of entries.slice(-5)) {
+    const [head, ...rest] = e.trim().split('\n');
+    const prompt = rest.filter((l) => l.startsWith('> ')).map((l) => l.slice(2)).join(' ');
+    const files = (rest.find((l) => l.startsWith('**Files changed:**')) || '').replace('**Files changed:** ', '').replace(/`/g, '');
+    const cost = (rest.find((l) => l.startsWith('**Cost:**')) || '').replace('**Cost:** ', '');
+    say('\n' + ACCENT(head.replace(/^## /, '')) + (cost ? c.gray('  ' + cost) : ''));
+    say('  ' + (prompt || c.gray(rest.filter(Boolean).join(' '))).slice(0, width() - 4));
+    if (files) say(c.gray('  files: ' + files.slice(0, width() - 11)));
+  }
+  say(c.gray(`\n(last ${Math.min(5, entries.length)} of ${entries.length} · full list in PROMPT-HISTORY.md)`));
 }
 
 // ---------------------------------------------------------------- Claude
@@ -208,26 +289,41 @@ function runClaude(prompt) {
 
     let buffer = '';
     let result = null;
+    // Claude's last message is its summary, shown in a box at the end, so each text waits for the next event.
+    let pendingText = '';
+    const flushText = () => {
+      if (pendingText) say('\n' + wrap(pendingText, width() - 2).map((l) => '  ' + c.cyan(l)).join('\n') + '\n');
+      pendingText = '';
+    };
     const handleLine = (line) => {
       if (!line.trim()) return;
       let ev;
       try {
         ev = JSON.parse(line);
       } catch {
-        return process.stdout.write(c.red(line) + '\n');
+        return say(c.red(line));
       }
       if (ev.session_id) sessionId = ev.session_id;
       if (ev.type === 'assistant') {
         for (const block of ev.message?.content ?? []) {
-          if (block.type === 'text' && block.text.trim()) process.stdout.write('\n' + c.cyan(block.text.trim()) + '\n');
+          if (block.type === 'text' && block.text.trim()) {
+            flushText();
+            pendingText = block.text.trim();
+          }
           if (block.type === 'tool_use') {
+            flushText();
             const i = block.input ?? {};
             const detail = i.file_path ? path.relative(ROOT, i.file_path) : i.command || i.pattern || i.description || '';
-            process.stdout.write(c.dim(`  • ${block.name} ${detail}`.trimEnd()) + '\n');
+            const icon = FANCY ? TOOL_ICON[block.name] || '🔧' : '-';
+            say(`  ${icon}  ${c.bold(block.name.padEnd(6))} ${c.gray(String(detail).slice(0, width() - 16))}`);
           }
         }
       }
-      if (ev.type === 'result') result = ev;
+      if (ev.type === 'result') {
+        result = ev;
+        if (pendingText && pendingText !== String(ev.result ?? '').trim()) flushText();
+        pendingText = '';
+      }
     };
     claude.stdout.on('data', (buf) => {
       buffer += buf.toString();
@@ -235,16 +331,19 @@ function runClaude(prompt) {
       buffer = lines.pop();
       lines.forEach(handleLine);
     });
-    claude.stderr.on('data', (buf) => process.stdout.write(c.red(buf.toString())));
+    claude.stderr.on('data', (buf) => say(c.red(buf.toString().trimEnd())));
     claude.on('exit', (code) => {
       if (buffer) handleLine(buffer);
+      flushText();
+      stopSpinner();
       claude = null;
       const cost = Number(result?.total_cost_usd) || 0;
       sessionCost += cost;
       const ok = Boolean(result) && !result.is_error && code === 0;
       const summary = typeof result?.result === 'string' ? result.result.trim() : '';
-      if (!result) process.stdout.write(c.red(`\nClaude Code stopped without an answer (exit code ${code}).\n`));
-      else if (!ok) process.stdout.write(c.yellow(`\nClaude Code ended early: ${result.subtype || 'error'}.\n`));
+      if (summary) say('\n' + box('Claude', summary));
+      if (!result) say(c.red(`\n${ICON.fail} Claude Code stopped without an answer (exit code ${code}).`));
+      else if (!ok) say(c.yellow(`\n${ICON.warn} Claude Code ended early: ${result.subtype || 'error'}.`));
       resolve({ ok, summary, cost, stopReason: result?.subtype || `exit ${code}` });
     });
   });
@@ -257,7 +356,8 @@ async function handlePrompt(prompt) {
   // Keep hand edits apart from Claude's, so "undo" only takes back Claude's.
   if (changedFiles().length) commitAll('Manual changes (saved before a prompt)');
 
-  say(c.dim(`\nSending to Claude Code${sessionId ? ' (same conversation)' : ''} ... Ctrl+C stops it.`));
+  say('');
+  startSpinner(`${c.bold(MODEL)} is working${sessionId ? c.gray(' (same conversation)') : ''}`);
   const { ok, summary, cost, stopReason } = await runClaude(prompt);
 
   const files = changedFiles();
@@ -283,23 +383,24 @@ async function handlePrompt(prompt) {
 
   say('');
   if (files.length) {
-    say(c.green(`Changed ${files.length} file(s): ${files.join(', ')}`));
-    if (hash) say(c.dim(`Saved as commit ${hash}. Type "undo" to take it back.`));
+    say(c.green(`${ICON.ok} Changed ${files.length} file${files.length > 1 ? 's' : ''}`));
+    for (const f of files) say(`  ${c.gray(ICON.file)} ${f}`);
+    if (hash) say(c.gray(`  saved as ${c.yellow(hash)} · type ${c.bold('undo')} to take it back`));
   } else {
-    say(c.dim('No files were changed.'));
+    say(c.gray(`${ICON.dot} No files were changed.`));
   }
-  say(c.dim(`This prompt: $${cost.toFixed(2)} · this session: $${sessionCost.toFixed(2)}`));
+  say(c.gray(`  ${MODEL} · $${cost.toFixed(2)} this prompt · $${sessionCost.toFixed(2)} this session`));
 
   if (files.length) {
     if (files.some((f) => f === 'package.json' || f === 'package-lock.json')) {
-      say(c.dim('package.json changed, running npm install ...'));
+      say(c.gray(`${ICON.dot} package.json changed, running npm install ...`));
       spawnSync('npm', ['install'], { cwd: ROOT, shell: true, stdio: 'inherit' });
     }
     if (autoRestart || files.some((f) => RESTART_FILES.includes(f))) {
-      say(c.dim('Restarting npm run dev ...'));
+      say(c.gray(`${ICON.dot} restarting npm run dev so the change loads ...`));
       await restartDev();
     } else {
-      say(c.dim('npm run dev reloads the extension by itself. Type "restart" if it looks stale.'));
+      say(c.gray(`${ICON.dot} npm run dev reloads the extension by itself. Type "restart" if it looks stale.`));
     }
   }
 }
@@ -322,33 +423,29 @@ async function undo() {
   git(['checkout', 'HEAD', '--', 'PROMPT-HISTORY.md']); // keep the history as it is
   appendHistory(`## ${stamp()} · Undo\n\nTook back commit \`${hash}\` (${subject.slice(4)}).`);
   commitAll(`Undo: ${hash} ${subject.slice(4)}`);
-  say(c.green(`Took back: ${subject.slice(4)}`));
+  say(c.green(`${ICON.ok} Took back: `) + subject.slice(4));
   await restartDev();
 }
 
 function help() {
-  say(
-    [
-      '',
-      c.bold('Type what you want changed in the extension and press Enter.'),
-      'Claude edits the code, the change is saved in git and PROMPT-HISTORY.md, and npm run dev restarts.',
-      'Follow-up prompts continue the same conversation, so "make it bigger" works.',
-      '',
-      'For a prompt over several lines, type """ on its own line, write the prompt, then """ again.',
-      '',
-      'Commands:',
-      '  undo              take back the last prompt\'s changes',
-      '  history           show the last 5 prompts',
-      '  new               start a fresh conversation with Claude',
-      '  restart           restart npm run dev',
-      '  log               show the last lines from npm run dev',
-      '  autorestart on|off  restart npm run dev after every change (now: ' + (autoRestart ? 'on' : 'off') + ')',
-      '  cost              money spent this session',
-      '  help              show this list',
-      '  exit              stop everything and close',
-      '',
-    ].join('\n')
-  );
+  const cmds = [
+    ['undo', "take back the last prompt's changes"],
+    ['history', 'show the last 5 prompts'],
+    ['new', 'start a fresh conversation with Claude'],
+    ['model haiku|sonnet|opus', `which Claude model to use (now ${MODEL})`],
+    ['restart', 'restart npm run dev'],
+    ['log', 'show the last lines from npm run dev'],
+    ['autorestart on|off', `restart npm run dev after each change (now ${autoRestart ? 'on' : 'off'})`],
+    ['cost', 'money spent this session'],
+    ['help', 'show this list'],
+    ['exit', 'stop everything and close'],
+  ];
+  say('');
+  say(c.bold('Type what you want changed in the extension and press Enter.'));
+  say(c.gray('Claude edits the code, the change is saved in git and PROMPT-HISTORY.md, and npm run dev restarts.'));
+  say(c.gray('Follow-ups continue the same conversation. For several lines, put """ on its own line before and after.'));
+  say('');
+  for (const [name, what] of cmds) say(`  ${c.cyan(name.padEnd(24))} ${c.gray(what)}`);
 }
 
 // ---------------------------------------------------------------- start
@@ -367,7 +464,7 @@ async function setUpKey() {
     key = await ask('Paste the API key and press Enter, or just press Enter to use a Claude login instead: ');
     if (key) {
       fs.writeFileSync(KEY_FILE, key + '\n');
-      say(c.dim('Saved to prompt-cli.key (kept out of git).'));
+      say(c.gray('Saved to prompt-cli.key (kept out of git).'));
     }
   }
   if (key) process.env.ANTHROPIC_API_KEY = key;
@@ -376,13 +473,15 @@ async function setUpKey() {
 async function shutdown() {
   if (claude) killTree(claude);
   await stopDev();
-  say(c.dim('Stopped. Bye.'));
+  stopSpinner();
+  say(c.gray('Stopped. Bye.'));
   process.exit(0);
 }
 
 async function main() {
   process.chdir(ROOT);
-  say(c.bold('\n  Extension Prompt CLI') + c.dim(`  (${ROOT})`));
+  say('');
+  say(box('', `${c.bold('Extension Prompt CLI')}\n${c.gray('Change the Chrome extension by describing what you want.')}\n\n${c.gray('folder')}  ${ROOT}\n${c.gray('model')}   ${MODEL}`));
 
   if (git(['rev-parse', '--is-inside-work-tree']).status !== 0) {
     say(c.red('This folder is not a git repository, so changes could not be undone. Run "git init" first.'));
@@ -392,12 +491,12 @@ async function main() {
   startDev();
   help();
 
-  rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: c.bold('\nprompt> ') });
+  rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '\n' + ACCENT(c.bold(ICON.arrow)) + ' ' });
   let multi = null;
 
   rl.on('SIGINT', () => {
     if (claude) {
-      say(c.yellow('\nStopping Claude ...'));
+      say(c.yellow(`\n${ICON.warn} Stopping Claude ...`));
       killTree(claude);
     } else shutdown();
   });
@@ -421,7 +520,7 @@ async function main() {
     if (!cmd) return rl.prompt();
     if (cmd === '"""') {
       multi = [];
-      say(c.dim('Write the prompt, then """ on its own line to send it.'));
+      say(c.gray('Write the prompt, then """ on its own line to send it.'));
       return;
     }
     if (lower === 'exit' || lower === 'quit') return shutdown();
@@ -432,6 +531,10 @@ async function main() {
     if (lower === 'new') {
       sessionId = null;
       return say('Next prompt starts a fresh conversation.');
+    }
+    if (/^model \S+$/.test(lower)) {
+      MODEL = cmd.split(/\s+/)[1];
+      return say(`Using ${MODEL} from the next prompt.`);
     }
     if (lower === 'restart') return run(restartDev);
     if (lower === 'undo') return run(undo);
@@ -448,7 +551,8 @@ async function main() {
     try {
       await task();
     } catch (err) {
-      process.stdout.write(c.red('Error: ' + (err?.message || err)) + '\n');
+      stopSpinner();
+      process.stdout.write(c.red(`${ICON.fail} Error: ` + (err?.message || err)) + '\n');
     } finally {
       busy = false;
       rl.resume();
