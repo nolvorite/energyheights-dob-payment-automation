@@ -14,3 +14,36 @@ Every prompt sent from prompt-cli.bat, newest at the bottom.
 
 **Cost:** $0.00
 
+## 2026-12-18 12:07 · Prompt 2
+
+**Prompt:**
+
+> Show me the list of modes for import data
+
+**Files changed:** none
+
+**Claude's reply:** Nothing was changed. Here is how the Import Data section works today.
+
+## Steps for Import Data (what you do in the side panel)
+
+1. **Open the right page first.** Import Data turns green ("Ready") only when a DOB NOW tab is showing the **Submit Local Law 97 Payment** page.
+2. **Choose .xlsx**: pick the spreadsheet file.
+3. **Upload Data**: sends the spreadsheet to the database. This button only works once the page from step 1 is open and a file is chosen.
+4. **Submit LL97 Payment Data**: becomes available after a successful upload. It starts the automatic run through every imported row, and a log box shows its progress.
+5. **Imported Entries list**: shows each row with its address, BBL, BINs, owner, transaction number and a status badge ("Submitted" or "Not submitted", or the payment result later). **Reload** refreshes this list.
+
+## Modes for Import Data (what each row goes through after you press Submit)
+
+Each row moves through these modes in order:
+
+1. **recognizing_data**: checks whether the row was already submitted in an earlier run. If it was, it skips to the last mode. If not, it moves on.
+2. **fetching_misc_data**: selects "Owner's Representative", fills in the owner's details from their email, picks the form options, creates the application in DOB NOW, reads it back, keeps the "LL…" transaction number and saves it to the database. If the row already has an application, it doesn't create a second one.
+3. **fetching_bbl_data**: looks up all the BINs for the row's BBL and matches them against the spreadsheet's BINs. It then adds the matching BINs to the application, checks them, shows the total fee and saves the result. It stops if the BINs don't match or the application was filed under the wrong applicant type.
+4. **submitted**: marks the row as done (shown green and bold in the log box on the DOB NOW page), then goes back to the first mode for the next row. After the last row it shows "All rows have been submitted."
+
+If anything goes wrong in a mode, the run stops at that row and the log box explains why.
+
+To see this in the extension, open the side panel and look at the Import Data step. After you press Submit LL97 Payment Data, the log box prints each mode as the run reaches it.
+
+**Cost:** $0.20
+
